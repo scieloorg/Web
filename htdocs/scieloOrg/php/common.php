@@ -28,9 +28,9 @@ function removeAccent($s)
     return ($t === false) ? $s : $t;
 }
 
-$lang = isset($_REQUEST['lang']) ? ($_REQUEST['lang']) : '';
-$pid = isset($_REQUEST['pid']) ? ($_REQUEST['pid']) : '';
-$text = isset($_REQUEST['text']) ? ($_REQUEST['text']) : '';
+$lang = $_REQUEST['lang'] ?? '';
+$pid = is_string($_REQUEST['pid'] ?? null) ? $_REQUEST['pid'] : '';
+$text = is_string($_REQUEST['text'] ?? null) ? $_REQUEST['text'] : '';
 
 require_once(dirname(__FILE__) . '/../../classDefFile.php');
 if (!class_exists('XSLTransformer')) {
@@ -39,6 +39,11 @@ if (!class_exists('XSLTransformer')) {
 
 $transformer = new XSLTransformer();
 $defFile = new DefFile(dirname(__FILE__) . '/../../scielo.def.php');
+$languages = array('pt', 'en', 'es');
+if (!in_array($lang, $languages, true)) {
+    $defaultLang = $defFile->getKeyValue('STANDARD_LANG');
+    $lang = in_array($defaultLang, $languages, true) ? $defaultLang : 'pt';
+}
 
 $flagLog = $defFile->getKeyValue('ENABLE_SERVICES_LOG');
 
@@ -86,7 +91,7 @@ if ($defFile->getKeyValue('ACTIVATE_GOOGLE') == '1') {
 $xml .= '</SCIELO_INFO>';
 $xml .= '<APP_NAME>' . $defFile->getKeyValue('APP_NAME') . '</APP_NAME>';
 $xml .= '<PAGE_NAME>' . $serviceName . '</PAGE_NAME>';
-$xml .= '<PAGE_PID>' . $pid . '</PAGE_PID>';
+$xml .= '<PAGE_PID>' . htmlspecialchars($pid, ENT_XML1 | ENT_DISALLOWED, 'ISO-8859-1') . '</PAGE_PID>';
 $xml .= '<LANGUAGE>' . $lang . '</LANGUAGE>';
 $xml .= '</CONTROLINFO>';
 $xml .= '<vars>';
@@ -97,14 +102,6 @@ $xml .= str_replace('<?xml version="1.0" encoding="ISO-8859-1" ?>', '', $xmlh);
 $xml .= '</root>';
 
 $xsl = $defFile->getKeyValue('PATH_XSL') . $xslName . '.xsl';
-if (isset($_REQUEST['debug'])) {
-    echo '<textarea cols="80" rows="10">';
-    echo $xml;
-    echo '</textarea>';
-    echo '<textarea cols="80" rows="10">';
-    echo @file_get_contents($xsl);
-    echo '</textarea>';
-}
 
 $transformer->setXslBaseUri($defFile->getKeyValue('PATH_XSL'));
 $transformer->setXml($xml);
