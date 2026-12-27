@@ -26,7 +26,12 @@ if (!in_array($base, array('article', 'title'), true)
 
 require_once __DIR__ . '/result_mail.php';
 $send = isset($input['mail_results']);
-if ($send && ($method !== 'POST' || !scielo_csrf_token_is_valid($input['csrf'] ?? null))) {
+$targetPage = $input['target_page'] ?? null;
+if ($targetPage !== null && (!is_string($targetPage) || !preg_match('/^[1-9][0-9]{0,5}$/D', $targetPage))) {
+    http_response_code(400);
+    exit;
+}
+if (($send || $targetPage !== null) && ($method !== 'POST' || !scielo_csrf_token_is_valid($input['csrf'] ?? null))) {
     http_response_code(403);
     exit;
 }
@@ -57,24 +62,29 @@ header('Content-Type: text/html; charset=ISO-8859-1');
 $body = str_replace('/iah/search.php/iah/', '/iah/search.php', $body);
 
 // Legacy image buttons submit the entire refinement form, including repeated search fields.
-// Link each button to the original simple query and its numeric page instead.
+// Submit only the selection form when paging through search results.
 $query = http_build_query(array('base' => $base, 'lang' => $lang,
     'exprSearch' => $expression, 'conectSearch' => $operator));
+$form = '';
+if (trim($expression) !== '') {
+    $form = iah_result_mail($body, $lang, $input, $send, $query, $page, $targetPage);
+}
 $body = preg_replace_callback(
     '~<input type="image" name="Page([1-9][0-9]{0,5})" (src="[^"]+"[^>]*)>~i',
-    static function ($match) use ($query) {
+    static function ($match) use ($query, $form, $send) {
+        if ($form !== '' && !$send) {
+            return '<button type="submit" form="iah-selection" formnovalidate name="target_page" value="'
+                . $match[1] . '"><img alt="' . $match[1] . '" ' . $match[2] . '></button>';
+        }
         $href = htmlspecialchars('/iah/search.php?' . $query . '&page=' . $match[1], ENT_QUOTES, 'ISO-8859-1');
         return '<a href="' . $href . '"><img alt="' . $match[1] . '" ' . $match[2] . '></a>';
     },
     $body
 );
 
-if (trim($expression) !== '') {
-    $form = iah_result_mail($body, $lang, $input, $send);
-    if ($form !== '') {
-        $body = preg_replace('~<input type="image" src="([^"]+)" name="list"[^>]*>~i',
-            '<a href="#iah-mail"><img src="$1" alt="E-mail"></a>', $body);
-    }
+if ($form !== '') {
+    $body = preg_replace('~<input type="image" src="([^"]+)" name="list"[^>]*>~i',
+        '<a href="#iah-mail"><img src="$1" alt="E-mail"></a>', $body);
     $body = str_ireplace('</body>', $form . '</body>', $body);
 }
 echo $body;

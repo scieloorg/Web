@@ -2,7 +2,6 @@
 
 import re
 import sys
-from html.parser import HTMLParser
 import unittest
 import xml.etree.ElementTree as ET
 from http.client import HTTPConnection
@@ -16,28 +15,18 @@ JOURNAL = b"Brazilian Journal of Medical and Biological Research"
 TITLE = "Pipeline for macro- and microarray analyses"
 
 
-class PageLinks(HTMLParser):
-    def __init__(self, page):
-        super().__init__()
-        self.links = {}
-        self.feed(page.decode("latin1"))
-
-    def handle_starttag(self, tag, attrs):
-        href = dict(attrs).get("href", "")
-        if tag == "a" and href.startswith("/iah/search.php?"):
-            page = parse_qs(urlsplit(href).query).get("page")
-            if page:
-                self.links[page[0]] = href
-
-
 class WxisHttpTest(unittest.TestCase):
     def request(self, path, method="GET", fields=None):
         conn = HTTPConnection("127.0.0.1", PORT, timeout=35)
         try:
             body = urlencode(fields) if fields is not None else None
             headers = {"Content-Type": "application/x-www-form-urlencoded"} if fields is not None else {}
+            if getattr(self, "cookie", None):
+                headers["Cookie"] = self.cookie
             conn.request(method, path, body, headers)
             response = conn.getresponse()
+            if response.getheader("Set-Cookie"):
+                self.cookie = response.getheader("Set-Cookie").split(";", 1)[0]
             self.location = response.getheader("Location")
             return response.status, response.read()
         finally:
@@ -72,7 +61,16 @@ class WxisHttpTest(unittest.TestCase):
         fields = {"base": "article", "lang": "i", "exprSearch": "blood", "conectSearch": "and"}
         status, first = self.request("/iah/search.php", "POST", fields)
         self.assertEqual(status, 200)
-        link = PageLinks(first).links["2"]
+        def navigate(body, source, target, pid):
+            self.assertIn(f'name="target_page" value="{target}"'.encode(), body)
+            token = re.search(rb'name="csrf" value="([^"]+)"', body)[1].decode()
+            status, _ = self.request("/iah/search.php", "POST", dict(fields, page=source, target_page=target,
+                                                                      csrf=token, **{"references[]": pid}))
+            self.assertEqual(status, 303)
+            return self.location
+
+        first_pid = re.search(rb'name="references\[\]" value="([^"]+)"', first)[1].decode()
+        link = navigate(first, "1", "2", first_pid)
         self.assertEqual(parse_qs(urlsplit(link).query), {k: [v] for k, v in dict(fields, page="2").items()})
         status, second = self.request(link)
         self.assertEqual(status, 200)
@@ -82,7 +80,9 @@ class WxisHttpTest(unittest.TestCase):
         self.assertEqual(len(records(first)), 10)
         self.assertTrue(records(second))
         self.assertTrue(records(first).isdisjoint(records(second)))
-        status, back = self.request(PageLinks(second).links["1"])
+        second_pid = re.search(rb'name="references\[\]" value="([^"]+)"', second)[1].decode()
+        status, back = self.request(navigate(second, "2", "1", second_pid))
+        self.assertIn(f'checked value="{first_pid}"'.encode(), back)
         self.assertEqual(status, 200)
         self.assertEqual(records(back), records(first))
         status, _ = self.request("/iah/search.php?page=invalid")
@@ -92,7 +92,7 @@ class WxisHttpTest(unittest.TestCase):
         fields = {"base": "article", "exprSearch": "blood", "lang": "i", "page": "2"}
         status, page = self.request("/iah/search.php?" + urlencode(fields))
         self.assertEqual(status, 200)
-        self.assertIn(b'name="references[]" checked value="S0100-879X2007000500017"', page)
+        self.assertIn(b'name="references[]" value="S0100-879X2007000500017"', page)
         self.assertIn(b'href="#iah-mail"', page)
         self.assertIn(b'name="csrf"', page)
         status, _ = self.request("/iah/search.php", "POST", dict(fields, mail_results="1"))

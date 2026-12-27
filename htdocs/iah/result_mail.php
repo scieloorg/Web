@@ -36,7 +36,7 @@ function iah_mail_references($body)
     return $references;
 }
 
-function iah_result_mail($body, $lang, $input, $send)
+function iah_result_mail($body, $lang, $input, $send, $query, $page, $targetPage)
 {
     $refs = iah_mail_references($body);
     $labels = array(
@@ -44,21 +44,52 @@ function iah_result_mail($body, $lang, $input, $send)
         'E' => array('Enviar resultados por correo', 'Destinatario', 'Enviar', 'Mensaje enviado.'),
         'I' => array('Email search results', 'Recipient', 'Send', 'Message sent.'),
     )[strtoupper($lang)];
-    if ($send) {
-        $recipient = $input['recipient'] ?? null;
-        $selected = $input['references'] ?? null;
-        if (!is_string($recipient) || !filter_var($recipient, FILTER_VALIDATE_EMAIL)
-            || !is_array($selected) || !$selected || count($selected) > count($refs)) {
+    $csrf = scielo_csrf_token();
+    $key = hash('sha256', $query);
+    $pages = $_SESSION['iah_selections'][$key] ?? array();
+    if ($send || $targetPage !== null) {
+        $selected = $input['references'] ?? array();
+        if (!is_array($selected) || count($selected) > count($refs)) {
             http_response_code(400);
-            exit('Invalid recipient or selection.');
+            exit('Invalid selection.');
         }
-        $lines = array();
+        $current = array();
         foreach ($selected as $pid) {
             if (!is_string($pid) || !isset($refs[$pid])) {
                 http_response_code(400);
                 exit('Invalid reference.');
             }
-            $lines[$pid] = implode("\n", $refs[$pid]);
+            $current[$pid] = $refs[$pid];
+        }
+        if ($current) {
+            $pages[$page] = $current;
+        } else {
+            unset($pages[$page]);
+        }
+        if ($pages) {
+            $_SESSION['iah_selections'][$key] = $pages;
+        } else {
+            unset($_SESSION['iah_selections'][$key]);
+        }
+        if ($targetPage !== null) {
+            header('Location: /iah/search.php?' . $query . '&page=' . $targetPage, true, 303);
+            exit;
+        }
+    }
+    $combined = array();
+    ksort($pages, SORT_NUMERIC);
+    foreach ($pages as $selectedPage) {
+        $combined += $selectedPage;
+    }
+    if ($send) {
+        $recipient = $input['recipient'] ?? null;
+        if (!is_string($recipient) || !filter_var($recipient, FILTER_VALIDATE_EMAIL) || !$combined) {
+            http_response_code(400);
+            exit('Invalid recipient or empty selection.');
+        }
+        $lines = array();
+        foreach ($combined as $reference) {
+            $lines[] = implode("\n", $reference);
         }
         $limit = scielo_rate_limit('iah.result.mail', 5, 600);
         if (!$limit['allowed']) {
@@ -86,13 +117,20 @@ function iah_result_mail($body, $lang, $input, $send)
             http_response_code(502);
             exit('Mail service unavailable.');
         }
+        unset($_SESSION['iah_selections'][$key]);
         return '<p role="status">' . htmlentities($labels[3], ENT_QUOTES, 'UTF-8') . '</p>';
     }
     if (!$refs) {
         return '';
     }
     $html = '<section id="iah-mail"><h2>' . htmlentities($labels[0], ENT_QUOTES, 'UTF-8') . '</h2>'
-        . '<form method="post" action="/iah/search.php">';
+        . '<form id="iah-selection" method="post" action="/iah/search.php">';
+    $otherCount = count(array_diff_key($combined, $refs));
+    if ($otherCount) {
+        $label = array('P' => 'Selecionados em outras páginas', 'E' => 'Seleccionados en otras páginas',
+            'I' => 'Selected on other pages')[strtoupper($lang)];
+        $html .= '<p>' . htmlentities($label, ENT_QUOTES, 'UTF-8') . ': ' . $otherCount . '</p>';
+    }
     foreach (array('base','lang','exprSearch','conectSearch','page') as $field) {
         if (isset($input[$field])) {
             $html .= '<input type="hidden" name="' . $field . '" value="'
@@ -100,11 +138,12 @@ function iah_result_mail($body, $lang, $input, $send)
         }
     }
     foreach ($refs as $pid => $reference) {
-        $html .= '<label><input type="checkbox" name="references[]" checked value="' . $pid . '">'
+        $html .= '<label><input type="checkbox" name="references[]"' . (isset($pages[$page][$pid]) ? ' checked' : '')
+            . ' value="' . $pid . '">'
             . htmlentities($reference[0], ENT_QUOTES, 'UTF-8') . '</label><br>';
     }
-    return $html . '<input type="hidden" name="mail_results" value="1">'
-        . '<input type="hidden" name="csrf" value="' . scielo_csrf_token() . '">'
+    return $html
+        . '<input type="hidden" name="csrf" value="' . $csrf . '">'
         . '<label>' . htmlentities($labels[1], ENT_QUOTES, 'UTF-8')
-        . ' <input type="email" required name="recipient"></label> <button>' . $labels[2] . '</button></form></section>';
+        . ' <input type="email" required name="recipient"></label> <button name="mail_results" value="1">' . $labels[2] . '</button></form></section>';
 }
