@@ -26,7 +26,7 @@ function cookie_exists(cookie_name) {
 switch (q_number) {
     case 0:
 		q_text = 'Nos apoyarías contestando una breve encuesta (<5 minutos)?';
-		q_inputs = '<input type="hidden" name="entry.374236471" id="entry_374236471" value="' + window.location.href + '"/>';
+		q_inputs = $('<input>', {type: 'hidden', name: 'entry.374236471', id: 'entry_374236471'}).val(window.location.href);
 		break;		
     case 1:
         q_text = '¿Para qué está consultando este artículo?';
@@ -126,19 +126,15 @@ function loadPoll() {
             // alertify.alert("Successful AJAX after Cancel");
 			}
 		});
-            var formHTML = '<form id="flacso_idrc_poll_form" name="flacso_idrc_poll_form">';
-            formHTML += q_inputs;
-
-            // we have a question that is for the URL of the page being viewed
-            formHTML += '<input type="hidden" name="entry.1119711452" id="entry_1119711452" value="' + window.location.href + '"/>';
-
-            formHTML += '<input type="hidden" name="entry.1516328499" id="entry_1516328499" value="' + visitID + '"/>';
-            formHTML += '<input type="hidden" name="entry.1828203823" id="entry_1828203823" value="' + userIP + '"/>';
-            formHTML += '</form>';
+            var form = $('<form>', {id: 'flacso_idrc_poll_form', name: 'flacso_idrc_poll_form'});
+            form.append(q_inputs);
+            $('<input>', {type: 'hidden', name: 'entry.1119711452', id: 'entry_1119711452'}).val(window.location.href).appendTo(form);
+            $('<input>', {type: 'hidden', name: 'entry.1516328499', id: 'entry_1516328499'}).val(visitID).appendTo(form);
+            $('<input>', {type: 'hidden', name: 'entry.1828203823', id: 'entry_1828203823'}).val(userIP).appendTo(form);
 
             $('.alertify-message').text(q_text)
 
-            $('.alertify-message').after(formHTML);
+            $('.alertify-message').after(form);
 			
 			$('.alertify-inner').after('<div class="pkp-survey-info">Esta encuesta es parte de un <a href="http://flacso.org.br/oa/" target="_blank">projecto de investigación</a> entre FLACSO, PKP, RedALyC, SciELO, y Latindex.</div>');
         }, DELAY_BEFORE_SHOWING);
