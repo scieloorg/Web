@@ -89,22 +89,35 @@ function pkp_flacso_popup(options) {
                q_inputs = '';
            } else {
                 // Get the questions from the form
-                var $questions = $(html).find('.ss-form-entry');
+                var source = new DOMParser().parseFromString(html, 'text/html');
+                var $questions = $(source).find('.ss-form-entry');
                 // and pull out the question of interest
                 var $question = $($questions[q_number - 1]);
 
                 // Get the question itself
                 q_text = $question.find('ul').attr('aria-label');
 
-                // And get the options associated with the question
-                var $inputs = $question.find('li');
-                $inputs.find('*').removeAttr('class');
-
-               q_inputs = '<ul>';
-               q_inputs += $.makeArray($inputs).map(function(v, i) {
-                    return v.outerHTML;
-                }).join('');
-               q_inputs += '</ul>';
+                q_inputs = document.createElement('ul');
+                $question.find('li').each(function() {
+                    var item = document.createElement('li');
+                    var label = document.createElement('label');
+                    item.appendChild(label);
+                    $(this).find('input').each(function() {
+                        if (['radio', 'checkbox', 'text'].indexOf(this.type) === -1) return;
+                        var input = document.createElement('input');
+                        input.type = this.type;
+                        input.name = this.name;
+                        input.value = this.value;
+                        input.id = this.id;
+                        if (this.type === 'text') {
+                            item.appendChild(input);
+                        } else {
+                            label.appendChild(input);
+                        }
+                    });
+                    label.appendChild(document.createTextNode(this.textContent.trim()));
+                    q_inputs.appendChild(item);
+                });
 
                // The last 4 questions in the form have special meaning
                q_IP = $($questions[$questions.length-2]).find('input').attr('name');
@@ -210,19 +223,15 @@ function pkp_flacso_popup(options) {
                         })
                     }
                 });
-                var formHTML = '<form id="flacso_idrc_poll_form" name="flacso_idrc_poll_form">';
-                formHTML += q_inputs;
-
-                // we have a question that is for the URL of the page being viewed
-                formHTML += '<input type="hidden" name="' + q_URL + '" value="' + window.location.href + '"/>';
-
-                formHTML += '<input type="hidden" name="' + q_visitorID + '" value="' + visitorID + '"/>';
-                formHTML += '<input type="hidden" name="' + q_IP + '" value="' + userIP + '"/>';
-                formHTML += '</form>';
+                var form = $('<form>', {id: 'flacso_idrc_poll_form', name: 'flacso_idrc_poll_form'});
+                form.append(q_inputs);
+                $('<input>', {type: 'hidden', name: q_URL}).val(window.location.href).appendTo(form);
+                $('<input>', {type: 'hidden', name: q_visitorID}).val(visitorID).appendTo(form);
+                $('<input>', {type: 'hidden', name: q_IP}).val(userIP).appendTo(form);
 
                 $('.alertify-message').text(q_text)
 
-                $('.alertify-message').after(formHTML);
+                $('.alertify-message').after(form);
 
 
                 $('.alertify-inner').after('<div class="pkp-survey-info">' + survey_info + '</div>');
