@@ -26,7 +26,7 @@ jobs:
 
       - name: Build image
         run: |
-          docker build \
+          docker build --pull --no-cache \
             -f docker/rocky9/Dockerfile \
             -t infrascielo/metodologia:${VERSION} \
             -t infrascielo/metodologia:latest \
