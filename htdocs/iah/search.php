@@ -13,9 +13,11 @@ $base = $input['base'] ?? 'title';
 $lang = $input['lang'] ?? 'p';
 $expression = $input['exprSearch'] ?? '';
 $operator = $input['conectSearch'] ?? 'and';
+$page = $input['page'] ?? '1';
 if (!in_array($base, array('article', 'title'), true)
     || !in_array($lang, array('P', 'p', 'E', 'e', 'I', 'i'), true)
     || !in_array($operator, array('and', 'or'), true)
+    || !is_string($page) || !preg_match('/^[1-9][0-9]{0,5}$/D', $page)
     || !is_string($expression) || strlen($expression) > 256
     || !preg_match('/^[a-zA-Z0-9\x80-\xff .-]*$/D', $expression)) {
     http_response_code(400);
@@ -29,6 +31,9 @@ if (trim($expression) !== '') {
     $command[] = 'nextAction=search';
     $command[] = 'exprSearch=' . trim($expression);
     $command[] = 'conectSearch=' . $operator;
+    if ($page !== '1') {
+        $command[] = 'Page' . $page . '.x=1';
+    }
 }
 
 // Build the CGI environment from scratch. WXIS only receives the search fields above.
@@ -42,4 +47,17 @@ if ($result['timed_out'] || $result['exit_code'] !== 0 || $body === false) {
     exit('Search unavailable.');
 }
 header('Content-Type: text/html; charset=ISO-8859-1');
-echo str_replace('/iah/search.php/iah/', '/iah/search.php', $body);
+$body = str_replace('/iah/search.php/iah/', '/iah/search.php', $body);
+
+// Legacy image buttons submit the entire refinement form, including repeated search fields.
+// Link each button to the original simple query and its numeric page instead.
+$query = http_build_query(array('base' => $base, 'lang' => $lang,
+    'exprSearch' => $expression, 'conectSearch' => $operator));
+echo preg_replace_callback(
+    '~<input type="image" name="Page([1-9][0-9]{0,5})" (src="[^"]+"[^>]*)>~i',
+    static function ($match) use ($query) {
+        $href = htmlspecialchars('/iah/search.php?' . $query . '&page=' . $match[1], ENT_QUOTES, 'ISO-8859-1');
+        return '<a href="' . $href . '"><img alt="' . $match[1] . '" ' . $match[2] . '></a>';
+    },
+    $body
+);

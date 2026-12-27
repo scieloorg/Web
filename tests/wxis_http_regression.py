@@ -1,10 +1,12 @@
 """Run against a local SciELO container with bases_modelo: python3 tests/wxis_http_regression.py PORT."""
 
+import re
 import sys
+from html.parser import HTMLParser
 import unittest
 import xml.etree.ElementTree as ET
 from http.client import HTTPConnection
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 
 ISSN = "0100-879X"
@@ -12,6 +14,20 @@ ISSUE = ISSN + "20070005"
 ARTICLE = "S" + ISSUE + "00003"
 JOURNAL = b"Brazilian Journal of Medical and Biological Research"
 TITLE = "Pipeline for macro- and microarray analyses"
+
+
+class PageLinks(HTMLParser):
+    def __init__(self, page):
+        super().__init__()
+        self.links = {}
+        self.feed(page.decode("latin1"))
+
+    def handle_starttag(self, tag, attrs):
+        href = dict(attrs).get("href", "")
+        if tag == "a" and href.startswith("/iah/search.php?"):
+            page = parse_qs(urlsplit(href).query).get("page")
+            if page:
+                self.links[page[0]] = href
 
 
 class WxisHttpTest(unittest.TestCase):
@@ -51,6 +67,26 @@ class WxisHttpTest(unittest.TestCase):
                 })
                 self.assertEqual(status, 200)
                 self.assertIn(expected.lower(), results.lower())
+
+    def test_classic_pagination(self):
+        fields = {"base": "article", "lang": "i", "exprSearch": "blood", "conectSearch": "and"}
+        status, first = self.request("/iah/search.php", "POST", fields)
+        self.assertEqual(status, 200)
+        link = PageLinks(first).links["2"]
+        self.assertEqual(parse_qs(urlsplit(link).query), {k: [v] for k, v in dict(fields, page="2").items()})
+        status, second = self.request(link)
+        self.assertEqual(status, 200)
+        self.assertIn(b"page  2 of 2", second)
+        def records(body):
+            return set(re.findall(rb"pid=(S[0-9Xx-]{22})", body))
+        self.assertEqual(len(records(first)), 10)
+        self.assertTrue(records(second))
+        self.assertTrue(records(first).isdisjoint(records(second)))
+        status, back = self.request(PageLinks(second).links["1"])
+        self.assertEqual(status, 200)
+        self.assertEqual(records(back), records(first))
+        status, _ = self.request("/iah/search.php?page=invalid")
+        self.assertEqual(status, 400)
 
     def test_journal_query(self):
         status, page = self.request(f"/scielo.php?script=sci_serial&pid={ISSN}&lng=en")
