@@ -17,5 +17,5 @@ $lang = $_REQUEST['lang'];
     <?}?>
 </head>    
 <body/>
-<script src="http://content.readcube.com/scielo/epdf.js" type="text/javascript"></script>
+<script src="https://content.readcube.com/scielo/epdf.js" type="text/javascript"></script>
 </html>
