@@ -13,18 +13,25 @@
 		$sitePath = realpath($DirNameLocal . "..");
 	}		
 	$def = parse_ini_file($sitePath ."/bvs-site-conf.php");
-	$lang = "";
-	
-	if ( !isset($_REQUEST["lang"]) || $_REQUEST["lang"] == "" ) {
-		if (!isset($_COOKIE["clientLanguage"])) {
-			$lang = $def["DEFAULT LANGUAGE"];
-		} else {
-			$lang = $_COOKIE["clientLanguage"];
-		}
-	} else {
-		$lang = $_REQUEST["lang"];
-		setCookie("clientLanguage",$lang,time()+60*60*24*30,"/");
-	}
+    $languages = array('pt', 'en', 'es');
+    $defaultLang = $def['DEFAULT LANGUAGE'] ?? 'pt';
+    $lang = in_array($defaultLang, $languages, true) ? $defaultLang : 'pt';
+    $cookieLang = $_COOKIE['clientLanguage'] ?? null;
+    if (in_array($cookieLang, $languages, true)) {
+        $lang = $cookieLang;
+    }
+
+    $requestedLang = $_POST['lang'] ?? $_GET['lang'] ?? null;
+    if (in_array($requestedLang, $languages, true)) {
+        $lang = $requestedLang;
+        setcookie('clientLanguage', $lang, array(
+            'expires' => time() + 30 * 86400,
+            'path' => '/',
+            'httponly' => true,
+            'secure' => !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off',
+            'samesite' => 'Lax',
+        ));
+    }
 
 	foreach ($def as $key => $value){
 		define($key, $value);

@@ -2,25 +2,35 @@
 	ini_set("display_errors", "0");
 	ini_set("log_errors", "1");
 	error_reporting(E_ALL ^E_NOTICE);
-	$tlang = isset($_REQUEST['tlang'])?($_REQUEST['tlang']):"";
-	$lang = isset($_REQUEST['lang'])?($_REQUEST['lang']):"";
-	$pid = isset($_REQUEST['pid'])?($_REQUEST['pid']):"";
-	$text = isset($_REQUEST['text'])?($_REQUEST['text']):"";
-
-	require_once(dirname(__FILE__)."/../../applications/scielo-org/users/langs.php");
-	require_once(dirname(__FILE__)."/../../classDefFile.php");
-	//require_once(dirname(__FILE__)."/../../class.XSLTransformer.php");
-
-	//$transformer = new XSLTransformer();
-	$defFile = parse_ini_file(dirname(__FILE__)."/../../scielo.def.php");
-
-	$applServer = $defFile["SERVER_SCIELO"];
-	$databasePath = $defFile["PATH_DATABASE"];
-	$htdocsPath = $defFile["PATH_HTDOCS"];
-	//Adicionado para flag de log comentado por Jamil Atta Junior (jamil.atta@bireme.org)
-	$flagLog = $defFile['ENABLE_SERVICES_LOG'];
-	//geting metadatas from PID
-	$tlang = $_REQUEST['tlang'];
+    $input = array_merge($_GET, $_POST);
+    $pid = $input['pid'] ?? '';
+    $tlang = $input['tlang'] ?? '';
+    $script = $input['script'] ?? '';
+    $date = $input['date'] ?? '';
+    if (!is_string($pid) || !preg_match('/^[a-zA-Z0-9._()-]{0,128}$/D', $pid)
+        || !is_string($tlang) || !preg_match('/^[a-zA-Z0-9_-]{0,35}$/D', $tlang)
+        || !is_string($script) || !preg_match('/^[a-zA-Z0-9_]{0,64}$/D', $script)
+        || !is_string($date)) {
+        http_response_code(400);
+        exit;
+    }
+    if ($script === '') {
+        $script = 'sci_arttext';
+    }
+    require_once __DIR__ . '/../../applications/scielo-org/users/langs.php';
+    require_once __DIR__ . '/../../security.php';
+    $defFile = parse_ini_file(__DIR__ . '/../../scielo.def.php');
+    $referenceHost = scielo_validate_internal_host($defFile['SERVER_SCIELO'] ?? '');
+    if (!$referenceHost) {
+        http_response_code(500);
+        exit;
+    }
+    $referenceServer = 'http://' . $referenceHost;
+    $publicHost = scielo_validate_internal_host($_SERVER['HTTP_HOST'] ?? '');
+    $scheme = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https://' : 'http://';
+    $source = ($publicHost ? $scheme . $publicHost : $referenceServer) . '/scielo.php?' . http_build_query(array(
+        'script' => $script, 'pid' => $pid, 'lng' => $lang, 'nrm' => 'iso', 'tlng' => $tlang,
+    ), '', '&', PHP_QUERY_RFC3986);
 
     include('translateView.php');
 ?>
@@ -99,18 +109,18 @@
                                     <h3><span style="font-weight:normal; font-size:70%; background:none;">
                                       </span></h3>
 <?php
-    //$source = urlencode(str_replace('&','|','http://'.$_SERVER['HTTP_HOST'].'/scielo.php!script='.$_REQUEST['script'].'&pid='.$_REQUEST['pid'].'&lng='.$_REQUEST['lang'].'&nrm=iso&tlng='.$_REQUEST['tlang']));
-    $script = $_REQUEST['script'];
-    if (!$script) $script = 'sci_arttext';
-    $source = urlencode('http://'.$_SERVER['HTTP_HOST'].'/scielo.php?script='.$_REQUEST['script'].'&pid='.$_REQUEST['pid'].'&lng='.$_REQUEST['lang'].'&nrm=iso&tlng='.$_REQUEST['tlang']);
-    $print = str_replace('TEXTSOURCE', $source, $html[$lang]);
-    $print = str_replace('TEXTLANG', $tlang, $print);
-    $print = str_replace('SCRIPT', $script, $print);
-    $print = str_replace('LANG', $_REQUEST['lang'], $print);
-    $print = str_replace('PID', $_REQUEST['pid'], $print);
-    //$print = str_replace('?', '?date='.date('YmdHis').rand().'&', $print);
-    $print = str_replace('?', '?date='.$_REQUEST['date'].'&', $print);
-    echo $print;
+    $tokens = array(
+        '?' => '?date=' . rawurlencode($date) . '&',
+        'TEXTSOURCE' => rawurlencode($source),
+        'TEXTLANG' => rawurlencode($tlang),
+        'SCRIPT' => rawurlencode($script),
+        'LANG' => rawurlencode($lang),
+        'PID' => rawurlencode($pid),
+    );
+    echo preg_replace_callback('~href="([^"]+)"~', static function ($match) use ($tokens) {
+        $url = strtr($match[1], $tokens);
+        return 'href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+    }, $html[$lang]);
 ?>
 
                                 </TD>

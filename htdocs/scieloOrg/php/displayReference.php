@@ -5,5 +5,5 @@
 
 	$transformer = new XSLTransformer();
 	$articleReferenceService->setXSLTransformer($transformer);
-	echo $articleReferenceService->getReferenceByPid('http://'.$_SERVER["SERVER_NAME"],$pid,$lang,$tlang);
+	echo $articleReferenceService->getReferenceByPid($referenceServer ?? 'http://'.$_SERVER["SERVER_NAME"], $pid, $lang, $tlang);
 ?>
