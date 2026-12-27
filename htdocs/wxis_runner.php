@@ -7,7 +7,7 @@
  * caller receives stdout even when WXIS exits unsuccessfully so the legacy
  * error handling can continue to inspect its response.
  */
-function scielo_run_process_with_timeout($command, $timeoutSeconds)
+function scielo_run_process_with_timeout($command, $timeoutSeconds, $cwd = null, $environment = null)
 {
     if (!is_array($command) || count($command) === 0) {
         throw new InvalidArgumentException('A non-empty command array is required');
@@ -27,8 +27,8 @@ function scielo_run_process_with_timeout($command, $timeoutSeconds)
         array_values($command),
         $descriptors,
         $pipes,
-        null,
-        null,
+        $cwd,
+        $environment,
         array('bypass_shell' => true)
     );
 

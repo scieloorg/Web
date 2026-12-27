@@ -4,6 +4,7 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from http.client import HTTPConnection
+from urllib.parse import urlencode, urlsplit
 
 
 ISSN = "0100-879X"
@@ -14,21 +15,42 @@ TITLE = "Pipeline for macro- and microarray analyses"
 
 
 class WxisHttpTest(unittest.TestCase):
-    def request(self, path, method="GET"):
+    def request(self, path, method="GET", fields=None):
         conn = HTTPConnection("127.0.0.1", PORT, timeout=35)
         try:
-            conn.request(method, path)
+            body = urlencode(fields) if fields is not None else None
+            headers = {"Content-Type": "application/x-www-form-urlencoded"} if fields is not None else {}
+            conn.request(method, path, body, headers)
             response = conn.getresponse()
+            self.location = response.getheader("Location")
             return response.status, response.read()
         finally:
             conn.close()
 
     def test_cgi_denied(self):
-        for path in ("/cgi-bin/wxis.exe", "/cgi-bin/wxis.exe/iah/"):
+        for path in ("/cgi-bin/wxis.exe", "/cgi-bin/wxis.exe/iah/",
+                     "/cgi-bin/wxis.exe/iah/?IsisScript=iah/admin.xis"):
             for method in ("GET", "POST"):
                 with self.subTest(path=path, method=method):
                     status, _ = self.request(path, method)
                     self.assertEqual(status, 403)
+
+    def test_classic_search(self):
+        for base, term, expected in (("title", "Brazilian", JOURNAL), ("article", "Pipeline", TITLE.encode())):
+            with self.subTest(base=base):
+                query = urlencode({"IsisScript": "iah/iah.xis", "base": base, "lang": "i"})
+                status, _ = self.request("/cgi-bin/wxis.exe/iah/?" + query)
+                self.assertEqual(status, 302)
+                target = urlsplit(self.location)
+                self.assertEqual(target.path, "/iah/search.php")
+                status, form = self.request(target.path + "?" + target.query)
+                self.assertEqual(status, 200)
+                self.assertIn(b'<form action="/iah/search.php" method="POST">', form)
+                status, results = self.request(target.path, "POST", {
+                    "base": base, "lang": "i", "exprSearch": term, "conectSearch": "and"
+                })
+                self.assertEqual(status, 200)
+                self.assertIn(expected.lower(), results.lower())
 
     def test_journal_query(self):
         status, page = self.request(f"/scielo.php?script=sci_serial&pid={ISSN}&lng=en")
