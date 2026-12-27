@@ -24,6 +24,13 @@ if (!in_array($base, array('article', 'title'), true)
     exit('Invalid search parameters.');
 }
 
+require_once __DIR__ . '/result_mail.php';
+$send = isset($input['mail_results']);
+if ($send && ($method !== 'POST' || !scielo_csrf_token_is_valid($input['csrf'] ?? null))) {
+    http_response_code(403);
+    exit;
+}
+
 $cgi = dirname(__DIR__, 2) . '/cgi-bin';
 $command = array($cgi . '/wxis.exe', 'IsisScript=iah/iah.xis',
     'base=' . $base, 'lang=' . strtoupper($lang), 'fmt=iso.pft');
@@ -53,7 +60,7 @@ $body = str_replace('/iah/search.php/iah/', '/iah/search.php', $body);
 // Link each button to the original simple query and its numeric page instead.
 $query = http_build_query(array('base' => $base, 'lang' => $lang,
     'exprSearch' => $expression, 'conectSearch' => $operator));
-echo preg_replace_callback(
+$body = preg_replace_callback(
     '~<input type="image" name="Page([1-9][0-9]{0,5})" (src="[^"]+"[^>]*)>~i',
     static function ($match) use ($query) {
         $href = htmlspecialchars('/iah/search.php?' . $query . '&page=' . $match[1], ENT_QUOTES, 'ISO-8859-1');
@@ -61,3 +68,13 @@ echo preg_replace_callback(
     },
     $body
 );
+
+if (trim($expression) !== '') {
+    $form = iah_result_mail($body, $lang, $input, $send);
+    if ($form !== '') {
+        $body = preg_replace('~<input type="image" src="([^"]+)" name="list"[^>]*>~i',
+            '<a href="#iah-mail"><img src="$1" alt="E-mail"></a>', $body);
+    }
+    $body = str_ireplace('</body>', $form . '</body>', $body);
+}
+echo $body;

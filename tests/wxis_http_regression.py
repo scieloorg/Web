@@ -88,6 +88,16 @@ class WxisHttpTest(unittest.TestCase):
         status, _ = self.request("/iah/search.php?page=invalid")
         self.assertEqual(status, 400)
 
+    def test_mail_form_and_csrf(self):
+        fields = {"base": "article", "exprSearch": "blood", "lang": "i", "page": "2"}
+        status, page = self.request("/iah/search.php?" + urlencode(fields))
+        self.assertEqual(status, 200)
+        self.assertIn(b'name="references[]" checked value="S0100-879X2007000500017"', page)
+        self.assertIn(b'href="#iah-mail"', page)
+        self.assertIn(b'name="csrf"', page)
+        status, _ = self.request("/iah/search.php", "POST", dict(fields, mail_results="1"))
+        self.assertEqual(status, 403)
+
     def test_journal_query(self):
         status, page = self.request(f"/scielo.php?script=sci_serial&pid={ISSN}&lng=en")
         self.assertEqual(status, 200)
