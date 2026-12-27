@@ -147,7 +147,6 @@ RUN dnf -y --refresh upgrade \
         oniguruma-devel openssl-devel readline-devel sqlite-devel zlib-devel \
     && dnf -y install --setopt=install_weak_deps=False \
         apr apr-util mailcap glibc.i686 libstdc++.i686 \
-    && dnf -y --refresh upgrade \
     && (rpm -q vim-minimal && dnf -y remove vim-minimal || true) \
     && dnf clean all \
     && rm -rf \
@@ -156,6 +155,9 @@ RUN dnf -y --refresh upgrade \
         /tmp/php.tar.xz \
         /usr/src/httpd \
         /usr/src/php
+
+# Refresh the runtime RPMs after removing build dependencies.
+RUN dnf -y --refresh upgrade && dnf clean all
 
 COPY docker/rocky9/httpd-scielo.conf /etc/httpd/conf.d/scielo.conf
 COPY docker/rocky9/php-scielo.ini /etc/php.d/99-scielo.ini
