@@ -8,8 +8,7 @@
 	require_once(dirname(__FILE__)."/../../applications/scielo-org/users/langs.php");
 	require_once(dirname(__FILE__)."/../../security.php");
 	$defFile = parse_ini_file(dirname(__FILE__)."/../../scielo.def.php");
-	$scieloConfig = parse_ini_file(dirname(__FILE__)."/../../scielo.def.php", true);
-	$internalHost = scielo_internal_host_from_config($scieloConfig);
+	require_once(__DIR__ . '/../../wxis_runner.php');
 
 ?>
 <!DOCTYPE html
@@ -87,11 +86,9 @@
 										<TD colspan="2">
 											<div class="articleList">
 											<?php
-											$serviceUrl = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . http_build_query(array(
-												'IsisScript' => 'ScieloXML/sci_clinicaltrials.xis',
+											$xmlFile = scielo_service_xml('sci_clinicaltrials', array(
 												'pid' => $pid,
 											));
-												$xmlFile = file_get_contents($serviceUrl);
 												//die($xmlFile);
                                                 preg_match_all('/<trial(.*?)>/',$xmlFile,$arrResult);
 
