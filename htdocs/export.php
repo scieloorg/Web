@@ -24,36 +24,9 @@ if (!preg_match('/^[A-Za-z0-9._()-]{1,128}$/', $pid)
 }
 
 
-$config = parse_ini_file(__DIR__ . '/scielo.def.php', true);
-try {
-    $internalHost = scielo_internal_host_from_config($config);
-} catch (RuntimeException $exception) {
-    http_response_code(500);
-    scielo_audit_event(
-        'system.error',
-        'failure',
-        'article.export',
-        $pid,
-        array('reason' => 'invalid_internal_host_configuration')
-    );
-    print('Error: Exportation service unavailable.<br/>');
-    exit;
-}
-
-$query = http_build_query(array(
-    'IsisScript' => 'ScieloXML/sci_artmetadata.xis',
-    'def' => 'scielo.def.php',
-    'pid' => $pid,
-));
-$url = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . $query;
-$context = stream_context_create(array(
-    'http' => array(
-        'timeout' => 5,
-        'follow_location' => 0,
-    ),
-));
-$handle = @fopen($url, "rb", false, $context);
-if ($handle === false) {
+require_once(__DIR__ . '/wxis_runner.php');
+$xml = scielo_service_xml('sci_artmetadata', array('def' => 'scielo.def.php', 'pid' => $pid));
+if ($xml === false) {
     http_response_code(502);
     scielo_audit_event(
         'system.error',
@@ -65,17 +38,6 @@ if ($handle === false) {
     print('Error: Exportation service unavailable.<br/>');
     exit;
 }
-
-$xml = "";
-do {
-    $data = fread($handle, 8192);
-    if (strlen($data) == 0) {
-        break;
-    }
-    $xml .= $data;
-} while(true);
-
-fclose ($handle);
 
 $xsl = dirname(__FILE__)."/xsl/";
 

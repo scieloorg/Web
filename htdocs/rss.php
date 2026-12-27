@@ -6,8 +6,7 @@ ob_start();
 require_once(dirname(__FILE__)."/class.XSLTransformer.php");
 require_once(dirname(__FILE__)."/security.php");
 
-$config = parse_ini_file(__DIR__ . '/scielo.def.php', true);
-$internalHost = scielo_internal_host_from_config($config);
+require_once(__DIR__ . '/wxis_runner.php');
 
 $pid = $_REQUEST['pid'];
 $lang = $_REQUEST['lang'];
@@ -25,8 +24,7 @@ $date = $_REQUEST['date'];
  */
 if($pRelease){
   
-  $url = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . http_build_query(array(
-    'IsisScript' => 'ScieloXML/pressreleaserss.xis',
+  $rss = scielo_service_xml('pressreleaserss', array(
     'def' => 'scielo.def.php',
     'sln' => $lang,
     'script' => 'sci_serial',
@@ -39,7 +37,10 @@ if($pRelease){
     'count' => $count,
     'date' => $date,
   ));
-  $rss = file_get_contents($url);
+  if ($rss === false) {
+    http_response_code(502);
+    exit;
+  }
   echo $rss;
   die();
 }
@@ -52,8 +53,7 @@ if(strlen($pid) == 9){
 
   $pid = substr($pid,0,9);
 
-  $url = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . http_build_query(array(
-    'IsisScript' => 'ScieloXML/sci_issues.xis',
+  $xml = scielo_service_xml('sci_issues', array(
     'def' => 'scielo.def.php',
     'sln' => $lang,
     'script' => 'sci_issues',
@@ -61,8 +61,6 @@ if(strlen($pid) == 9){
     'lng' => $lang,
     'nrm' => 'iso',
   ));
-
-  $xml = file_get_contents($url);
   $cortado = strstr($xml, '<CURRENT PID="');
 
   if($cortado != "") {
@@ -75,8 +73,7 @@ if(strlen($pid) == 9){
 
 
   /* CHANGE: alterado em 20080314 para utilização do script sci_issuerss.xis (adiconado abstract ao XML) no lugar de sci_issuetoc.xis */
-$url = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . http_build_query(array(
-  'IsisScript' => 'ScieloXML/sci_issuerss.xis',
+$xml = scielo_service_xml('sci_issuerss', array(
   'def' => 'scielo.def.php',
   'sln' => 'en',
   'script' => 'sci_issuetoc',
@@ -84,8 +81,10 @@ $url = 'http://' . $internalHost . '/cgi-bin/wxis.exe/?' . http_build_query(arra
   'lng' => $lang,
   'nrm' => 'iso',
 ));
-
-$xml = file_get_contents($url);
+if ($xml === false) {
+  http_response_code(502);
+  exit;
+}
 $xsl = dirname(__FILE__)."/xsl/createRSS.xsl";
 
 if ($debug !== '' && scielo_diagnostic_mode_allowed($debug)) {

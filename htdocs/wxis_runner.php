@@ -124,3 +124,32 @@ function scielo_wxis_script_name($arguments)
 
     return 'unknown';
 }
+
+/** Run a bundled read-only service template, with one argument per field. */
+function scielo_service_xml($template, array $fields)
+{
+    $templates = array('sci_artmetadata', 'sci_issues', 'sci_issuerss', 'pressreleaserss',
+        'sci_clinicaltrials', 'sci_projfapesp');
+    if (!in_array($template, $templates, true)) {
+        throw new InvalidArgumentException('Unknown WXIS service template');
+    }
+
+    $cgi = dirname(__DIR__) . '/cgi-bin';
+    $command = array($cgi . '/wxis.exe', 'IsisScript=ScieloXML/' . $template . '.xis');
+    foreach ($fields as $key => $value) {
+        if ($value === null) {
+            continue;
+        }
+        if (!is_string($value) || strpos($value, "\0") !== false) {
+            return false;
+        }
+        $command[] = $key . '=' . rawurlencode($value);
+    }
+    $command[] = 'PATH_TRANSLATED=' . __DIR__ . '/';
+    $result = scielo_run_process_with_timeout($command, scielo_wxis_timeout_seconds());
+    $start = strpos($result['stdout'], '<');
+    if ($result['timed_out'] || $result['exit_code'] !== 0 || $start === false) {
+        return false;
+    }
+    return substr($result['stdout'], $start);
+}
