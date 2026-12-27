@@ -113,7 +113,7 @@ var sa = {
 			if(w > 980) {
 				$('#iframeModal').modal('show');
         		$('#iframeModal iframe').attr('src', src);
-        		$('#iframeModal .modal-header span').html(t);
+				$('#iframeModal .modal-header span').text(t);
         	} else
         		window.open(src);
 		});
